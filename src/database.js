@@ -72,4 +72,19 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(SCHEMA);
 
+// Auto-seed: se nao houver produtos, cria o produto padrao (idempotente)
+const count = db.prepare('SELECT COUNT(*) as c FROM products').get().c;
+if (count === 0) {
+  db.prepare(
+    `INSERT INTO products (id, title, description, price_cents, file_path, active)
+     VALUES (?, ?, ?, ?, ?, 1)`
+  ).run(
+    'ebook-azure-foundry-ai',
+    'Azure Foundry AI - Guia para Certificacao AI-901',
+    'Ebook + bonus (mapa mental, comparativos, labs Python, simulado).',
+    2990,
+    'ebook-azure-foundry.pdf'
+  );
+}
+
 module.exports = db;
