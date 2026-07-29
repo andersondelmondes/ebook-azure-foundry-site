@@ -35,11 +35,16 @@ app.use(
         scriptSrc: [
           "'self'",
           "'unsafe-inline'",
+          'https://cdn.tailwindcss.com',
           'https://sdk.mercadopago.com',
           'https://*.mercadopago.com',
           'https://*.mercadopago.com.br',
         ],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        styleSrc: [
+          "'self'",
+          "'unsafe-inline'",
+          'https://fonts.googleapis.com',
+        ],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
         connectSrc: [
