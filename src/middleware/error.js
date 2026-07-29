@@ -15,14 +15,19 @@ function notFoundHandler(req, res) {
 // eslint-disable-next-line no-unused-vars
 function errorMiddleware(err, req, res, next) {
   const status = err.status || 500;
-  logger.error('app.error', {
+  const level = err.isOperational ? 'warn' : 'error';
+
+  logger[level]('app.error', {
     requestId: req.id,
     error: err.message,
-    stack: err.stack,
+    stack: status >= 500 ? err.stack : undefined,
+    cause: err.cause,
     path: req.path,
     method: req.method,
+    status,
   });
 
+  // Erro de validacao Zod
   if (err.isZodError) {
     return res.status(422).json({
       error: 'ValidationError',
@@ -30,6 +35,24 @@ function errorMiddleware(err, req, res, next) {
     });
   }
 
+  // Erro operacional de gateway (MP) — mensagem amigavel, nao vaza stack
+  if (err.isOperational && err.name === 'GatewayError') {
+    if (req.method === 'GET' && req.accepts('html')) {
+      return res.status(status).render('error', {
+        title: 'Pagamento indisponivel',
+        statusCode: status,
+        message: err.message,
+        requestId: req.id,
+      });
+    }
+    return res.status(status).json({
+      error: 'gateway_error',
+      message: err.message,
+      requestId: req.id,
+    });
+  }
+
+  // 500 em request HTML -> pagina generica sem vazar detalhes
   if (req.method === 'GET' && req.accepts('html') && status >= 500) {
     return res.status(status).render('error', {
       title: 'Erro interno',

@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const config = require('../config');
 const { businessLog, logger } = require('../logger');
+const { wrapMpError } = require('./gateway-error');
 
 const client = new MercadoPagoConfig({
   accessToken: config.mp.accessToken || 'TEST-placeholder',
@@ -9,11 +10,6 @@ const client = new MercadoPagoConfig({
 });
 
 const paymentSDK = new Payment(client);
-
-function getPaymentService(productId) {
-  const amountCents = Number(productId);
-  return amountCents; // not used — kept for API parity
-}
 
 function expiresIn30Min() {
   const d = new Date(Date.now() + 30 * 60 * 1000);
@@ -44,7 +40,7 @@ class PaymentService {
       };
     } catch (err) {
       logger.error('payment.pix_error', { error: err.message, stack: err.stack });
-      throw err;
+      throw wrapMpError(err, 'Pix');
     }
   }
 
@@ -67,18 +63,23 @@ class PaymentService {
       };
     } catch (err) {
       logger.error('payment.card_error', { error: err.message });
-      throw err;
+      throw wrapMpError(err, 'cartao');
     }
   }
 
   async getPayment(mpPaymentId) {
-    return paymentSDK.get({ id: Number(mpPaymentId) });
+    try {
+      return await paymentSDK.get({ id: Number(mpPaymentId) });
+    } catch (err) {
+      logger.error('payment.get_error', { error: err.message, mpPaymentId });
+      throw wrapMpError(err, 'consulta de pagamento');
+    }
   }
 
   /**
    * Valida assinatura HMAC do webhook Mercado Pago.
    * Header esperado: x-signature: ts=<timestamp>,v1=<hmac>
-   * Manifesto assinado: "id=<data.id>"
+   * Manifesto assinado: "id:<data.id>;ts:<ts>;"
    */
   verifyWebhookSignature(req) {
     const xSignature = req.headers['x-signature'] || req.headers['x-signature'.toLowerCase()];
