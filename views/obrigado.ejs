@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <%- include('partials/head') %>
+</head>
+<body class="bg-brand-dark text-white font-sans antialiased min-h-screen flex items-center justify-center px-4">
+  <div class="max-w-xl w-full text-center bg-brand-surface/60 ring-1 ring-white/10 rounded-2xl p-10">
+    <div class="w-16 h-16 mx-auto rounded-full bg-brand-green/20 text-brand-green flex items-center justify-center text-3xl">&#10003;</div>
+    <h1 class="mt-6 text-3xl font-extrabold">Obrigado, <%= order.customer_name.split(' ')[0] %>!</h1>
+    <p class="mt-3 text-brand-muted">
+      Recebemos seu pagamento. Enviamos seu ebook e bonus para
+      <strong class="text-white"><%= order.customer_email %></strong>.
+    </p>
+
+    <div class="mt-8 bg-brand-surface/40 rounded-xl p-5 text-left">
+      <div class="text-xs uppercase tracking-widest text-brand-muted">Pedido</div>
+      <div class="mt-1 font-mono text-sm break-all"><%= order.id %></div>
+      <div class="mt-3 text-xs uppercase tracking-widest text-brand-muted">Status</div>
+      <div class="mt-1 text-brand-green font-bold capitalize"><%= order.status === 'approved' ? 'Aprovado' : order.status %></div>
+    </div>
+
+    <p class="mt-6 text-sm text-brand-muted">
+      Nao recebeu o email? Verifique a pasta de spam ou
+      <a href="/" class="text-brand-green underline">solicite um novo link</a>.
+    </p>
+
+    <a href="/" class="mt-8 inline-block bg-brand-green text-brand-dark font-bold px-6 py-3 rounded-xl hover:opacity-90 transition">Voltar ao site</a>
+  </div>
+</body>
+</html>

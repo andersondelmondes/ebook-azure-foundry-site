@@ -1,0 +1,26 @@
+<section id="faq" class="bg-white py-20 sm:py-24">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6">
+    <h2 class="reveal text-3xl sm:text-4xl font-extrabold tracking-tight text-center">Perguntas frequentes</h2>
+    <div class="mt-10 space-y-4">
+      <% const faqs = [
+        ['Como recebo o ebook?', 'Imediatamente apos o pagamento. Voce recebe um email com link de download valido por 24h e ate 3 downloads.'],
+        ['E em portugues?', 'Sim todo o material esta em portugues (BR), com termos tecnicos em ingles quando padrao da area.'],
+        ['Serve para AI-102 tambem?', 'O foco principal e AI-901, mas o ebook mapeia claramente o caminho para AI-102 e cobre conceitos que servem para as duas.'],
+        ['Posso parcelar?', 'Sim, em ate 3x sem juros no cartao. A vista via Pix tem custo zero para voce.'],
+        ['Como funcionam os bonus?', 'Sao arquivos digitais (PDF, PNG, ZIP, HTML) entregues junto no email de confirmacao.'],
+        ['Tem garantia?', '7 dias de garantia incondicional. Se nao gostar, devolvemos 100% do valor.'],
+        ['O pagamento e seguro?', 'Sim, processado pelo Mercado Pago. Numero do cartao nunca chega ao nosso servidor.'],
+        ['Perdi o link de download, o que faco?', 'Solicite um novo link no formulario de regeneracao, com seu email de compra.'],
+      ]; %>
+      <% faqs.forEach(([q,a]) => { %>
+        <details class="reveal group rounded-xl border border-slate-200 bg-slate-50 hover:bg-white transition">
+          <summary class="cursor-pointer list-none flex items-center justify-between p-5 font-semibold text-brand-dark">
+            <span><%= q %></span>
+            <span class="text-brand-purple group-open:rotate-45 transition-transform text-2xl leading-none">+</span>
+          </summary>
+          <div class="px-5 pb-5 -mt-1 text-slate-600 text-sm"><%= a %></div>
+        </details>
+      <% }) %>
+    </div>
+  </div>
+</section>

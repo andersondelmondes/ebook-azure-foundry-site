@@ -1,0 +1,66 @@
+-- Schema file for reference; the app automatically creates these tables on boot.
+-- See src/database.js for the authoritative schema (idempotent CREATE IF NOT EXISTS).
+
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  price_cents INTEGER NOT NULL,
+  file_path TEXT NOT NULL,
+  active INTEGER DEFAULT 1,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES products(id),
+  customer_name TEXT NOT NULL,
+  customer_email TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  payment_method TEXT CHECK(payment_method IN ('pix','card')),
+  status TEXT CHECK(status IN ('pending','approved','rejected','refunded','expired')) DEFAULT 'pending',
+  mp_payment_id TEXT,
+  mp_status TEXT,
+  idempotency_key TEXT UNIQUE,
+  download_token TEXT UNIQUE,
+  download_token_expires_at TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS payment_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id TEXT REFERENCES orders(id),
+  event_type TEXT NOT NULL,
+  event_data TEXT NOT NULL,
+  received_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  key TEXT PRIMARY KEY,
+  endpoint TEXT NOT NULL,
+  order_id TEXT,
+  response_status INTEGER,
+  response_body TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS download_tokens (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id),
+  token_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  max_uses INTEGER DEFAULT 3,
+  current_uses INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(customer_email);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+CREATE INDEX IF NOT EXISTS idx_orders_mp_id ON orders(mp_payment_id);
+CREATE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_events_order ON payment_events(order_id);
+CREATE INDEX IF NOT EXISTS idx_idempotency_expires ON idempotency_keys(expires_at);
+CREATE INDEX IF NOT EXISTS idx_download_tokens_hash ON download_tokens(token_hash);

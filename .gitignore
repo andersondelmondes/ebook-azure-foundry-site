@@ -1,0 +1,24 @@
+# deps
+node_modules/
+
+# env
+.env
+.env.local
+.env.*.local
+
+# runtime data
+data/*.db
+data/*.db-*
+data/logs/
+data/files/*.pdf
+data/files/*.zip
+!data/files/.gitkeep
+
+# build / logs
+*.log
+npm-debug.log*
+
+# os / editor
+.DS_Store
+.vscode/
+.idea/
