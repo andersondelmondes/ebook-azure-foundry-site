@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS orders (
   customer_name TEXT NOT NULL,
   customer_email TEXT NOT NULL,
   amount_cents INTEGER NOT NULL,
-  payment_method TEXT CHECK(payment_method IN ('pix','card')) NOT NULL,
+  payment_method TEXT CHECK(payment_method IN ('pix','card','checkout-pro')) NOT NULL,
   status TEXT CHECK(status IN ('pending','approved','rejected','refunded','expired')) DEFAULT 'pending',
   mp_payment_id TEXT,
   mp_status TEXT,

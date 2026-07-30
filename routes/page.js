@@ -1,10 +1,10 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const { v4: uuidv4 } = require('uuid');
 const config = require('../src/config');
 const db = require('../src/database');
 const { consumeDownloadToken, findProductFilePath } = require('../src/services/download');
+const { issueDownloadLinkIfNeeded } = require('./payment-helpers');
 const { HttpError } = require('../src/middleware/error');
 const { logger, businessLog } = require('../src/logger');
 
@@ -27,6 +27,53 @@ router.get('/obrigado/:orderId', (req, res, next) => {
     order,
   });
 });
+
+// Rotas de retorno do Checkout Pro (redirect do Mercado Pago)
+router.get('/obrigado/success', (req, res, next) => {
+  const prefId = req.query.preference_id;
+  const orderId = findOrderByPreference(prefId);
+  if (!orderId) return next(new HttpError(404, 'Pedido nao encontrado'));
+
+  const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId);
+  if (!order) return next(new HttpError(404, 'Pedido nao encontrado'));
+
+  // Em sandbox, o pagamento pode ja vir approved — emite link se ainda nao tem
+  const paymentId = req.query.payment_id;
+  if (paymentId && paymentId !== 'null') {
+    db.prepare(
+      `UPDATE orders SET mp_payment_id = ?, status = 'approved', mp_status = 'approved',
+       updated_at = datetime('now') WHERE id = ? AND mp_payment_id IS NULL`
+    ).run(String(paymentId), orderId);
+  }
+  if (order.status === 'pending' && req.query.status === 'approved') {
+    issueDownloadLinkIfNeeded(orderId, order.customer_email, order.customer_name);
+  }
+  res.redirect(302, `${config.publicUrl}/obrigado/${orderId}`);
+});
+
+router.get('/obrigado/failure', (req, res) => {
+  res.render('error', {
+    title: 'Pagamento nao aprovado',
+    statusCode: 200,
+    message: 'O pagamento nao foi aprovado. Tente novamente.',
+    requestId: req.id,
+  });
+});
+
+router.get('/obrigado/pending', (req, res) => {
+  res.render('error', {
+    title: 'Pagamento pendente',
+    statusCode: 200,
+    message: 'Seu pagamento esta sendo processado. Voce recebera o ebook por email apos a confirmacao.',
+    requestId: req.id,
+  });
+});
+
+function findOrderByPreference(prefId) {
+  if (!prefId) return null;
+  const order = db.prepare(`SELECT id FROM orders WHERE mp_payment_id = ? ORDER BY created_at DESC LIMIT 1`).get(prefId);
+  return order ? order.id : null;
+}
 
 router.get('/download/:token', (req, res, next) => {
   const result = consumeDownloadToken(req.params.token);

@@ -4,6 +4,7 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../src/database');
 const config = require('../src/config');
 const paymentService = require('../src/services/payment');
+const { IS_SANDBOX } = require('../src/services/payment');
 const emailService = require('../src/services/email');
 const { generateDownloadToken, recordToken } = require('../src/services/download');
 const { issueDownloadLinkIfNeeded } = require('./payment-helpers');
@@ -27,6 +28,60 @@ function createOrder({ idempotencyKey, product, name, email, paymentMethod }) {
   ).run(orderId, product.id, name, email, product.price_cents, paymentMethod, idempotencyKey);
   return orderId;
 }
+
+// ----------------- POST /api/checkout (Checkout Pro - redirect) -----------------
+// Em sandbox (APP_USR-) usa sandbox_init_point. Em producao usa init_point.
+router.post('/checkout', idempotencyMiddleware({ required: true }), async (req, res, next) => {
+  let parsed;
+  try {
+    parsed = checkoutSchema.parse(req.body);
+  } catch (err) {
+    err.isZodError = true;
+    return next(err);
+  }
+
+  const product = getProduct(parsed.productId);
+  if (!product) return next(new HttpError(404, 'Produto nao encontrado'));
+
+  const orderId = createOrder({
+    idempotencyKey: req.idempotencyKey,
+    product,
+    name: parsed.name,
+    email: parsed.email,
+    paymentMethod: 'checkout-pro',
+  });
+
+  try {
+    const pref = await paymentService.createCheckoutPreference({
+      productId: product.id,
+      title: product.title,
+      priceCents: product.price_cents,
+      payerEmail: parsed.email,
+      idempotencyKey: req.idempotencyKey,
+    });
+
+    db.prepare(
+      `UPDATE orders SET mp_payment_id = ?, mp_status = 'pending', updated_at=datetime('now') WHERE id = ?`
+    ).run(pref.preferenceId, orderId);
+
+    businessLog.info('paymentCreated', {
+      orderId,
+      mpPreferenceId: pref.preferenceId,
+      method: 'checkout-pro',
+      sandbox: pref.sandbox,
+    });
+
+    return res.status(200).json({
+      orderId,
+      preferenceId: pref.preferenceId,
+      checkoutUrl: pref.checkoutUrl,
+      sandbox: pref.sandbox,
+    });
+  } catch (err) {
+    db.prepare(`UPDATE orders SET status = 'rejected', mp_status = 'error', updated_at=datetime('now') WHERE id = ?`).run(orderId);
+    return next(err);
+  }
+});
 
 // ----------------- POST /api/pix -----------------
 router.post('/pix', idempotencyMiddleware({ required: true }), async (req, res, next) => {

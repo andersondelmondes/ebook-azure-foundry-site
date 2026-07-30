@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { MercadoPagoConfig, Payment } = require('mercadopago');
+const { MercadoPagoConfig, Payment, Preference } = require('mercadopago');
 const config = require('../config');
 const { businessLog, logger } = require('../logger');
 const { wrapMpError } = require('./gateway-error');
@@ -10,6 +10,10 @@ const client = new MercadoPagoConfig({
 });
 
 const paymentSDK = new Payment(client);
+const preferenceSDK = new Preference(client);
+
+// Sandbox: APP_USR- trata Checkout API como live, mas Preference API tem sandbox_init_point
+const IS_SANDBOX = config.mp.accessToken.startsWith('APP_USR-');
 
 function expiresIn30Min() {
   const d = new Date(Date.now() + 30 * 60 * 1000);
@@ -17,6 +21,68 @@ function expiresIn30Min() {
 }
 
 class PaymentService {
+  /**
+   * Cria checkout via Preference (Checkout Pro - redirect).
+   * Funciona em sandbox (sandbox_init_point) e producao (init_point).
+   * Retorna URL para redirecionar o cliente.
+   */
+  async createCheckoutPreference({ productId, title, priceCents, payerEmail, idempotencyKey }) {
+    try {
+      const result = await preferenceSDK.create({
+        requestOptions: { idempotencyKey },
+        body: {
+          items: [
+            {
+              id: productId,
+              title,
+              description: title,
+              quantity: 1,
+              unit_price: priceCents / 100,
+              currency_id: 'BRL',
+            },
+          ],
+          payer: { email: payerEmail },
+          payment_methods: {
+            excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }],
+            installments: 12,
+          },
+          back_urls: {
+            success: `${config.publicUrl}/obrigado/success`,
+            failure: `${config.publicUrl}/obrigado/failure`,
+            pending: `${config.publicUrl}/obrigado/pending`,
+          },
+          auto_return: 'approved',
+          statement_descriptor: 'DATA SQUAD',
+          metadata: { productId, idempotencyKey },
+        },
+      });
+
+      // Em sandbox, usar sandbox_init_point. Em producao, init_point.
+      const checkoutUrl = IS_SANDBOX ? result.sandbox_init_point : result.init_point;
+
+      businessLog.info('paymentCreated', {
+        mpPreferenceId: result.id,
+        amountCents: priceCents,
+        method: 'checkout-pro',
+        sandbox: IS_SANDBOX,
+      });
+
+      return {
+        preferenceId: result.id,
+        checkoutUrl,
+        sandbox: IS_SANDBOX,
+      };
+    } catch (err) {
+      logger.error('payment.preference_error', { error: err.message, stack: err.stack });
+      throw wrapMpError(err, 'Checkout Pro');
+    }
+  }
+
+  /**
+   * Cria pagamento Pix direto via API (Checkout Transparente).
+   * Atencao: em credenciais APP_USR- sem verificacao, o MP bloqueia (Unauthorized live).
+   * Use apenas quando tiver credenciais TEST- ou conta de producao verificada.
+   */
   async createPixPayment({ idempotencyKey, amountCents, email, description }) {
     try {
       const result = await paymentSDK.create({
@@ -122,5 +188,6 @@ class PaymentService {
 
 module.exports = new PaymentService();
 module.exports.PaymentService = PaymentService;
+module.exports.IS_SANDBOX = IS_SANDBOX;
 
-businessLog.info('payment.service.ready');
+businessLog.info('payment.service.ready', { sandbox: IS_SANDBOX });

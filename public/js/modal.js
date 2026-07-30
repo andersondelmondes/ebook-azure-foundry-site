@@ -48,7 +48,26 @@
   }
   payPixBtn && payPixBtn.addEventListener('click', selectPix);
   payCardBtn && payCardBtn.addEventListener('click', selectCard);
-  if (payPixBtn) selectPix();
 
-  window.__checkout = { open: open, close: close, getMethod: function () { return currentMethod; } };
+  // Detecta sandbox: se a PUBLIC_KEY comecar com APP_USR-, redirecionapara Checkout Pro
+  var isSandbox = window.MP_PUBLIC_KEY && window.MP_PUBLIC_KEY.indexOf('APP_USR-') === 0;
+  if (isSandbox) {
+    // Em sandbox, esconde botoes pix/card e mostra aviso
+    var payMethods = document.querySelector('#checkout-form .grid.grid-cols-2');
+    if (payMethods) {
+      payMethods.innerHTML = '<p class="text-xs text-slate-500 col-span-2 bg-amber-50 border border-amber-200 rounded-lg p-3">' +
+        'Modo sandbox: o pagamento sera processado no ambiente de teste do Mercado Pago.</p>';
+    }
+    // No sandbox usamos Checkout Pro (redirect) — submit vai chamar payCheckoutPro
+    if (payPixBtn) selectPix();
+  } else {
+    if (payPixBtn) selectPix();
+  }
+
+  window.__checkout = {
+    open: open,
+    close: close,
+    getMethod: function () { return currentMethod; },
+    isSandbox: isSandbox,
+  };
 })();

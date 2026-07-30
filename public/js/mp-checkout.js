@@ -31,6 +31,34 @@
     }, extra || {});
   }
 
+  /**
+   * Checkout Pro (redirect) — funciona em sandbox e producao.
+   * Em sandbox usa sandbox_init_point do Mercado Pago.
+   */
+  async function payCheckoutPro() {
+    var payload = buildPayload();
+    submitBtn.disabled = true;
+    clearError();
+    try {
+      var res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': payload.idempotencyKey },
+        body: JSON.stringify(payload),
+      });
+      var data = await res.json();
+      if (!res.ok) {
+        showError(data.message || data.error || 'Erro ao criar checkout.');
+        submitBtn.disabled = false;
+        return;
+      }
+      // Redireciona para o checkout do Mercado Pago (sandbox ou producao)
+      window.location.href = data.checkoutUrl;
+    } catch (e) {
+      showError('Falha de rede. Tente novamente.');
+      submitBtn.disabled = false;
+    }
+  }
+
   async function payPix() {
     var payload = buildPayload();
     submitBtn.disabled = true;
@@ -43,7 +71,7 @@
       });
       var data = await res.json();
       if (!res.ok) {
-        showError(data.error === 'ValidationError' ? 'Dados invalidos. Confira email e nome.' : (data.error || 'Erro ao gerar Pix.'));
+        showError(data.message || data.error || 'Erro ao gerar Pix.');
         submitBtn.disabled = false;
         return;
       }
@@ -85,7 +113,7 @@
           cardExpirationYear: '20' + document.getElementById('expirationDate').value.split('/')[1],
           securityCode: document.getElementById('securityCode').value,
           identificationType: 'CPF',
-          identificationNumber: '00000000000', // demo; em produco capture do cliente
+          identificationNumber: '00000000000',
         });
         cardToken = tokenRes.id;
       } catch (e) {
@@ -101,7 +129,7 @@
       });
       var data = await res.json();
       if (!res.ok || (data.status && data.status !== 'approved')) {
-        showError(data.detail || data.error || 'Pagamento recusado.');
+        showError(data.detail || data.message || data.error || 'Pagamento recusado.');
         submitBtn.disabled = false;
         return;
       }
@@ -117,13 +145,26 @@
     document.getElementById('card-success').classList.remove('hidden');
     submitBtn.classList.add('hidden');
     var link = document.getElementById('obrigado-link');
-    link && (link.href = '/obrigado/' + (window.__lastOrderId || ''));
+    if (link) link.href = '/obrigado/' + (window.__lastOrderId || '');
   }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    var method = window.__checkout && window.__checkout.getMethod();
-    if (method === 'pix') payPix();
-    else payCard();
+    var checkout = window.__checkout || {};
+    // Em sandbox (APP_USR-), Checkout API direto e bloqueado pelo MP.
+    // Redireciona para Checkout Pro que tem sandbox_init_point.
+    if (checkout.isSandbox) {
+      payCheckoutPro();
+      return;
+    }
+    var method = checkout.getMethod ? checkout.getMethod() : 'pix';
+    if (method === 'pix') {
+      payPix();
+    } else {
+      payCard();
+    }
   });
+
+  // Expoe para debug
+  window.__pay = { checkoutPro: payCheckoutPro, pix: payPix, card: payCard };
 })();
