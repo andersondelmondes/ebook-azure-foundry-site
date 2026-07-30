@@ -42,10 +42,6 @@ class PaymentService {
             },
           ],
           payer: { email: payerEmail },
-          payment_methods: {
-            excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }],
-            installments: 12,
-          },
           back_urls: {
             success: `${config.publicUrl}/obrigado/success`,
             failure: `${config.publicUrl}/obrigado/failure`,
