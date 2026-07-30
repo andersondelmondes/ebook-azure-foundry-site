@@ -72,6 +72,18 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.exec(SCHEMA);
 
+// Migration: se a tabela orders foi criada com constraint antiga (sem 'checkout-pro'),
+// drop e recria — seguro porque volume novo ainda nao tem pedidos em producao.
+const checkConstraint = db.prepare(
+  `SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'`
+).get();
+const currentSql = (checkConstraint && checkConstraint.sql) || '';
+if (currentSql && !currentSql.includes("'checkout-pro'")) {
+  db.exec('DROP TABLE IF EXISTS payment_events'); // FK
+  db.exec('DROP TABLE orders');
+  db.exec(SCHEMA);
+}
+
 // Auto-seed: se nao houver produtos, cria o produto padrao (idempotente)
 const count = db.prepare('SELECT COUNT(*) as c FROM products').get().c;
 if (count === 0) {
