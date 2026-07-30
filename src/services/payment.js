@@ -51,7 +51,6 @@ class PaymentService {
             failure: `${config.publicUrl}/obrigado/failure`,
             pending: `${config.publicUrl}/obrigado/pending`,
           },
-          auto_return: 'approved',
           statement_descriptor: 'DATA SQUAD',
           metadata: { productId, idempotencyKey },
         },
