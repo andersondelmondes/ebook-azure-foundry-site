@@ -49,17 +49,21 @@
   payPixBtn && payPixBtn.addEventListener('click', selectPix);
   payCardBtn && payCardBtn.addEventListener('click', selectCard);
 
-  // Detecta sandbox: se a PUBLIC_KEY comecar com APP_USR-, redirecionapara Checkout Pro
+  // Detecta sandbox: se a PUBLIC_KEY comecar com APP_USR-, redireciona para Checkout Pro
   var isSandbox = window.MP_PUBLIC_KEY && window.MP_PUBLIC_KEY.indexOf('APP_USR-') === 0;
   if (isSandbox) {
-    // Em sandbox, esconde botoes pix/card e mostra aviso
+    // Esconde botoes pix/card — tudo via Checkout Pro redirect
     var payMethods = document.querySelector('#checkout-form .grid.grid-cols-2');
-    if (payMethods) {
-      payMethods.innerHTML = '<p class="text-xs text-slate-500 col-span-2 bg-amber-50 border border-amber-200 rounded-lg p-3">' +
-        'Modo sandbox: o pagamento sera processado no ambiente de teste do Mercado Pago.</p>';
-    }
-    // No sandbox usamos Checkout Pro (redirect) — submit vai chamar payCheckoutPro
-    if (payPixBtn) selectPix();
+    if (payMethods) payMethods.classList.add('hidden');
+    var cardFields = document.getElementById('card-fields');
+    if (cardFields) cardFields.classList.add('hidden');
+    // Mostra painel de cartoes de teste
+    var notice = document.getElementById('sandbox-notice');
+    if (notice) notice.classList.remove('hidden');
+    // Atualiza texto do botao
+    var submit = document.getElementById('checkout-submit');
+    if (submit) submit.textContent = 'Ir para pagamento (sandbox)';
+    currentMethod = 'checkout-pro';
   } else {
     if (payPixBtn) selectPix();
   }
