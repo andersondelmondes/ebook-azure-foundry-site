@@ -3,13 +3,10 @@
   var modal = document.getElementById('checkout-modal');
   var openBtns = document.querySelectorAll('[data-open-checkout]');
   var closeBtn = document.getElementById('checkout-close');
-  var payPixBtn = document.getElementById('pay-pix');
-  var payCardBtn = document.getElementById('pay-card');
 
   function open() {
     overlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
-    setTimeout(function () { modal.classList.add('!opacity-100'); }, 10);
   }
   function close() {
     overlay.classList.add('hidden');
@@ -18,14 +15,14 @@
   }
 
   function resetResult() {
-    var r = document.getElementById('checkout-result');
-    var pix = document.getElementById('pix-result');
-    var card = document.getElementById('card-success');
     var err = document.getElementById('checkout-error');
-    [r, pix, card].forEach(function (el) { el && el.classList.add('hidden'); });
-    err && err.classList.add('hidden');
+    if (err) err.classList.add('hidden');
     var submit = document.getElementById('checkout-submit');
-    if (submit) submit.disabled = false;
+    if (submit) {
+      submit.disabled = false;
+      var isSandbox = window.MP_PUBLIC_KEY && window.MP_PUBLIC_KEY.indexOf('APP_USR-') === 0;
+      submit.textContent = isSandbox ? 'Ir para pagamento (sandbox)' : 'Pagar R$ 29,90';
+    }
   }
 
   openBtns.forEach(function (b) { b.addEventListener('click', open); });
@@ -33,41 +30,40 @@
   overlay && overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
-  var currentMethod = 'pix';
-  function selectPix() {
-    currentMethod = 'pix';
-    payPixBtn.classList.add('border-brand-green', 'bg-brand-green/10');
-    payCardBtn.classList.remove('border-brand-green', 'bg-brand-green/10');
-    document.getElementById('card-fields').classList.add('hidden');
-  }
-  function selectCard() {
-    currentMethod = 'card';
-    payCardBtn.classList.add('border-brand-green', 'bg-brand-green/10');
-    payPixBtn.classList.remove('border-brand-green', 'bg-brand-green/10');
-    document.getElementById('card-fields').classList.remove('hidden');
-  }
-  payPixBtn && payPixBtn.addEventListener('click', selectPix);
-  payCardBtn && payCardBtn.addEventListener('click', selectCard);
-
-  // Detecta sandbox: se a PUBLIC_KEY comecar com APP_USR-, redireciona para Checkout Pro
+  // Em sandbox (APP_USR-): esconde escolha de metodo, mostra cartoes de teste
   var isSandbox = window.MP_PUBLIC_KEY && window.MP_PUBLIC_KEY.indexOf('APP_USR-') === 0;
+  var payMethods = document.querySelector('#checkout-form .grid.grid-cols-2');
+  var cardFields = document.getElementById('card-fields');
+  var notice = document.getElementById('sandbox-notice');
+  var submit = document.getElementById('checkout-submit');
+
   if (isSandbox) {
-    // Esconde botoes pix/card — tudo via Checkout Pro redirect
-    var payMethods = document.querySelector('#checkout-form .grid.grid-cols-2');
     if (payMethods) payMethods.classList.add('hidden');
-    var cardFields = document.getElementById('card-fields');
     if (cardFields) cardFields.classList.add('hidden');
-    // Mostra painel de cartoes de teste
-    var notice = document.getElementById('sandbox-notice');
     if (notice) notice.classList.remove('hidden');
-    // Atualiza texto do botao
-    var submit = document.getElementById('checkout-submit');
     if (submit) submit.textContent = 'Ir para pagamento (sandbox)';
-    currentMethod = 'checkout-pro';
   } else {
-    if (payPixBtn) selectPix();
+    if (notice) notice.classList.add('hidden');
+    if (cardFields) cardFields.classList.add('hidden');
+    if (payMethods) {
+      var pixBtn = document.getElementById('pay-pix');
+      var cardBtn = document.getElementById('pay-card');
+      if (pixBtn) pixBtn.addEventListener('click', function () {
+        currentMethod = 'pix';
+        pixBtn.classList.add('border-brand-green', 'bg-brand-green/10');
+        cardBtn.classList.remove('border-brand-green', 'bg-brand-green/10');
+        if (cardFields) cardFields.classList.add('hidden');
+      });
+      if (cardBtn) cardBtn.addEventListener('click', function () {
+        currentMethod = 'card';
+        cardBtn.classList.add('border-brand-green', 'bg-brand-green/10');
+        pixBtn.classList.remove('border-brand-green', 'bg-brand-green/10');
+        if (cardFields) cardFields.classList.remove('hidden');
+      });
+    }
   }
 
+  var currentMethod = 'pix';
   window.__checkout = {
     open: open,
     close: close,

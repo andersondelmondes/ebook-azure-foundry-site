@@ -41,14 +41,13 @@ class PaymentService {
               currency_id: 'BRL',
             },
           ],
-          payer: { email: payerEmail },
           back_urls: {
             success: `${config.publicUrl}/obrigado/success`,
             failure: `${config.publicUrl}/obrigado/failure`,
             pending: `${config.publicUrl}/obrigado/pending`,
           },
           statement_descriptor: 'DATA SQUAD',
-          metadata: { productId, idempotencyKey },
+          metadata: { productId, idempotencyKey, payerEmail },
         },
       });
 
