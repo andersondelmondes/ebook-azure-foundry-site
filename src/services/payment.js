@@ -77,8 +77,55 @@ class PaymentService {
    * Atencao: em credenciais APP_USR- sem verificacao, o MP bloqueia (Unauthorized live).
    * Use apenas quando tiver credenciais TEST- ou conta de producao verificada.
    */
-  async createPixPayment({ idempotencyKey, amountCents, email, description }) {
+  /**
+   * Cria pagamento Pix via raw HTTP (fetch), mesma abordagem do olx_scrapper.
+   * Mais confiavel que o SDK em alguns ambientes.
+   */
+  async createPixPaymentRaw({ idempotencyKey, amountCents, email, description }) {
     try {
+      const body = {
+        transaction_amount: amountCents / 100,
+        description: description || 'Ebook Azure Foundry AI',
+        payment_method_id: 'pix',
+        payer: { email: email || 'cliente@email.com' },
+      };
+
+      const res = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${config.mp.accessToken}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey || '',
+        },
+        body: JSON.stringify(body),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        const errMsg = data?.message || data?.error || `HTTP ${res.status}`;
+        logger.error('payment.pix_raw_error', { status: res.status, error: errMsg, data });
+        throw new Error(errMsg);
+      }
+
+      const t = data.point_of_interaction?.transaction_data || {};
+      return {
+        mpPaymentId: String(data.id),
+        status: data.status,
+        qrCodeBase64: t.qr_code_base64,
+        copyPaste: t.qr_code,
+        expiresAt: expiresIn30Min(),
+      };
+    } catch (err) {
+      logger.error('payment.pix_raw_error', { error: err.message, stack: err.stack });
+      throw wrapMpError(err, 'Pix');
+    }
+  }
+
+  async createPixPayment({ idempotencyKey, amountCents, email, description, name, cpf }) {
+    try {
+      const [firstName, ...lastParts] = (name || '').trim().split(/\s+/);
+      const lastName = lastParts.join(' ') || firstName;
       const result = await paymentSDK.create({
         requestOptions: { idempotencyKey },
         body: {
@@ -86,7 +133,12 @@ class PaymentService {
           description,
           payment_method_id: 'pix',
           date_of_expiration: expiresIn30Min(),
-          payer: { email },
+          payer: {
+            email,
+            first_name: firstName,
+            last_name: lastName,
+            identification: { type: 'CPF', number: cpf },
+          },
         },
       });
 
@@ -104,8 +156,47 @@ class PaymentService {
     }
   }
 
-  async createCardPayment({ idempotencyKey, amountCents, cardToken, email, description, installments = 1 }) {
+  async createCardPaymentRaw({ idempotencyKey, amountCents, cardToken, email, description, installments = 1 }) {
     try {
+      const res = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${config.mp.accessToken}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey || '',
+        },
+        body: JSON.stringify({
+          transaction_amount: amountCents / 100,
+          description: description || 'Ebook Azure Foundry AI',
+          token: cardToken,
+          installments,
+          payer: { email: email || 'cliente@email.com' },
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        const errMsg = data?.message || data?.error || `HTTP ${res.status}`;
+        logger.error('payment.card_raw_error', { status: res.status, error: errMsg, data });
+        throw new Error(errMsg);
+      }
+
+      return {
+        mpPaymentId: String(data.id),
+        status: data.status,
+        detail: data.status_detail,
+      };
+    } catch (err) {
+      logger.error('payment.card_raw_error', { error: err.message, stack: err.stack });
+      throw wrapMpError(err, 'cartao');
+    }
+  }
+
+  async createCardPayment({ idempotencyKey, amountCents, cardToken, email, description, installments = 1, name, cpf }) {
+    try {
+      const [firstName, ...lastParts] = (name || '').trim().split(/\s+/);
+      const lastName = lastParts.join(' ') || firstName;
       const result = await paymentSDK.create({
         requestOptions: { idempotencyKey },
         body: {
@@ -113,7 +204,12 @@ class PaymentService {
           description,
           token: cardToken,
           installments,
-          payer: { email },
+          payer: {
+            email,
+            first_name: firstName,
+            last_name: lastName,
+            identification: { type: 'CPF', number: cpf },
+          },
         },
       });
       return {
@@ -124,6 +220,20 @@ class PaymentService {
     } catch (err) {
       logger.error('payment.card_error', { error: err.message });
       throw wrapMpError(err, 'cartao');
+    }
+  }
+
+  async getPaymentRaw(mpPaymentId) {
+    try {
+      const res = await fetch(`https://api.mercadopago.com/v1/payments/${mpPaymentId}`, {
+        headers: { 'Authorization': `Bearer ${config.mp.accessToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+      return { status: data.status, status_detail: data.status_detail };
+    } catch (err) {
+      logger.error('payment.get_raw_error', { error: err.message, mpPaymentId });
+      throw wrapMpError(err, 'consulta de pagamento');
     }
   }
 

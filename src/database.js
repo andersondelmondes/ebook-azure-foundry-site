@@ -84,6 +84,17 @@ if (currentSql && !currentSql.includes("'checkout-pro'")) {
   db.exec(SCHEMA);
 }
 
+// Migration: adicionar customer_cpf se nao existir
+const cpfCol = db.prepare(
+  `SELECT COUNT(*) as c FROM pragma_table_info('orders') WHERE name='customer_cpf'`
+).get().c;
+if (cpfCol === 0) {
+  db.exec(`ALTER TABLE orders ADD COLUMN customer_cpf TEXT`);
+}
+
+// Migration: atualizar preco para R$ 1,00 (teste)
+db.prepare(`UPDATE products SET price_cents = 100 WHERE id = 'ebook-azure-foundry-ai'`).run();
+
 // Auto-seed: se nao houver produtos, cria o produto padrao (idempotente)
 const count = db.prepare('SELECT COUNT(*) as c FROM products').get().c;
 if (count === 0) {
@@ -94,7 +105,7 @@ if (count === 0) {
     'ebook-azure-foundry-ai',
     'Azure Foundry AI - Guia para Certificacao AI-901',
     'Ebook + bonus (mapa mental, comparativos, labs Python, simulado).',
-    2990,
+    100,
     'ebook-azure-foundry.pdf'
   );
 }

@@ -1,5 +1,7 @@
 const { z } = require('zod');
 
+const cpfRegex = /^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/;
+
 const checkoutSchema = z.object({
   productId: z.string().min(1, 'productId obrigatorio'),
   name: z
@@ -8,6 +10,7 @@ const checkoutSchema = z.object({
     .max(120, 'Nome muito longo')
     .regex(/^[A-Za-zÀ-ÿ\s.'-]+$/, 'Nome contem caracteres invalidos'),
   email: z.string().email('Email invalido').max(160),
+  cpf: z.string().regex(cpfRegex, 'CPF invalido').transform(v => v.replace(/\D/g, '')),
   idempotencyKey: z.string().uuid().optional(),
 });
 

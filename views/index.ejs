@@ -19,16 +19,13 @@
 
   <%- include('partials/checkout-modal') %>
 
-  <% if (!isSandbox) { %>
   <script src="https://sdk.mercadopago.com/js/v2"></script>
-  <% } %>
-  <script src="/static/js/animations.js" defer></script>
+  <script src="/static/js/animations.js?v=<%= cacheVersion %>" defer></script>
   <script>
     window.MP_PUBLIC_KEY = '<%= publicKey || "" %>';
-    window.MP_SANDBOX = <%= typeof isSandbox !== 'undefined' && isSandbox ? 'true' : 'false' %>;
     window.PRODUCT = <%- JSON.stringify(product || null) %>;
   </script>
-  <script src="/static/js/modal.js" defer></script>
-  <script src="/static/js/mp-checkout.js" defer></script>
+  <script src="/static/js/modal.js?v=<%= cacheVersion %>" defer></script>
+  <script src="/static/js/mp-checkout.js?v=<%= cacheVersion %>" defer></script>
 </body>
 </html>

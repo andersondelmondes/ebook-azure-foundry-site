@@ -90,7 +90,7 @@ applyRateLimits(app);
 app.use(
   '/static',
   express.static(path.join(__dirname, 'public'), {
-    maxAge: config.isProd ? '7d' : 0,
+    maxAge: '1m',
     etag: true,
     lastModified: true,
   })

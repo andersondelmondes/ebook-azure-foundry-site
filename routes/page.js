@@ -11,6 +11,10 @@ const { logger, businessLog } = require('../src/logger');
 
 const router = express.Router();
 
+router.get('/test-pix', (req, res) => {
+  res.render('test-pix', { title: 'Teste PIX' });
+});
+
 router.get('/', (req, res) => {
   const product = db.prepare(`SELECT * FROM products WHERE active = 1 ORDER BY created_at DESC LIMIT 1`).get();
   res.render('index', {
@@ -18,6 +22,7 @@ router.get('/', (req, res) => {
     product,
     publicKey: config.mp.publicKey,
     isSandbox: IS_SANDBOX,
+    cacheVersion: Date.now().toString(36),
   });
 });
 

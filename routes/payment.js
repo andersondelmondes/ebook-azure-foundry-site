@@ -19,13 +19,13 @@ function getProduct(productId) {
   return db.prepare(`SELECT * FROM products WHERE id = ? AND active = 1`).get(productId);
 }
 
-function createOrder({ idempotencyKey, product, name, email, paymentMethod }) {
+function createOrder({ idempotencyKey, product, name, email, cpf, paymentMethod }) {
   const orderId = uuidv4();
   db.prepare(
     `INSERT INTO orders
-     (id, product_id, customer_name, customer_email, amount_cents, payment_method, status, idempotency_key)
-     VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`
-  ).run(orderId, product.id, name, email, product.price_cents, paymentMethod, idempotencyKey);
+     (id, product_id, customer_name, customer_email, customer_cpf, amount_cents, payment_method, status, idempotency_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+  ).run(orderId, product.id, name, email, cpf, product.price_cents, paymentMethod, idempotencyKey);
   return orderId;
 }
 
@@ -48,6 +48,7 @@ router.post('/checkout', idempotencyMiddleware({ required: true }), async (req, 
     product,
     name: parsed.name,
     email: parsed.email,
+    cpf: parsed.cpf,
     paymentMethod: 'checkout-pro',
   });
 
@@ -84,7 +85,8 @@ router.post('/checkout', idempotencyMiddleware({ required: true }), async (req, 
 });
 
 // ----------------- POST /api/pix -----------------
-router.post('/pix', idempotencyMiddleware({ required: true }), async (req, res, next) => {
+// Usa raw HTTP (fetch) em vez do SDK do MP, mesma abordagem do olx_scrapper
+router.post('/pix', idempotencyMiddleware({ required: false }), async (req, res, next) => {
   let parsed;
   try {
     parsed = checkoutSchema.parse(req.body);
@@ -101,11 +103,12 @@ router.post('/pix', idempotencyMiddleware({ required: true }), async (req, res, 
     product,
     name: parsed.name,
     email: parsed.email,
+    cpf: parsed.cpf,
     paymentMethod: 'pix',
   });
 
   try {
-    const pix = await paymentService.createPixPayment({
+    const pix = await paymentService.createPixPaymentRaw({
       idempotencyKey: req.idempotencyKey,
       amountCents: product.price_cents,
       email: parsed.email,
@@ -133,7 +136,7 @@ router.post('/pix', idempotencyMiddleware({ required: true }), async (req, res, 
 });
 
 // ----------------- POST /api/card -----------------
-router.post('/card', idempotencyMiddleware({ required: true }), async (req, res, next) => {
+router.post('/card', idempotencyMiddleware({ required: false }), async (req, res, next) => {
   let parsed;
   try {
     parsed = cardCheckoutSchema.parse(req.body);
@@ -150,11 +153,12 @@ router.post('/card', idempotencyMiddleware({ required: true }), async (req, res,
     product,
     name: parsed.name,
     email: parsed.email,
+    cpf: parsed.cpf,
     paymentMethod: 'card',
   });
 
   try {
-    const card = await paymentService.createCardPayment({
+    const card = await paymentService.createCardPaymentRaw({
       idempotencyKey: req.idempotencyKey,
       amountCents: product.price_cents,
       cardToken: parsed.cardToken,
@@ -188,6 +192,34 @@ router.post('/card', idempotencyMiddleware({ required: true }), async (req, res,
 function normalizeStatus(s) {
   return s === 'approved' ? 'approved' : s === 'rejected' ? 'rejected' : 'pending';
 }
+
+// ----------------- GET /api/payment/:orderId/status -----------------
+router.get('/payment/:orderId/status', async (req, res) => {
+  const order = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(req.params.orderId);
+  if (!order) return res.status(404).json({ error: 'not_found' });
+
+  let mpStatus = order.mp_status;
+  let status = order.status;
+
+  // Se ainda pendente e tem mp_payment_id, consulta MP direto
+  if (status === 'pending' && order.mp_payment_id) {
+    try {
+      const mp = await paymentService.getPaymentRaw(order.mp_payment_id);
+      mpStatus = mp.status;
+      status = mp.status === 'approved' ? 'approved' : mp.status === 'rejected' ? 'rejected' : 'pending';
+      if (status !== order.status) {
+        db.prepare(`UPDATE orders SET mp_status = ?, status = ?, updated_at=datetime('now') WHERE id = ?`).run(mpStatus, status, order.id);
+        if (status === 'approved') {
+          await issueDownloadLinkIfNeeded(order.id, order.customer_email, order.customer_name);
+        }
+      }
+    } catch (e) {
+      logger.warn('payment.status_query_error', { error: e.message, orderId: order.id });
+    }
+  }
+
+  res.json({ orderId: order.id, status, mpStatus, mpPaymentId: order.mp_payment_id });
+});
 
 // ----------------- POST /api/download/regenerate -----------------
 router.post('/download/regenerate', async (req, res, next) => {

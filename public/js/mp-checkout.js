@@ -14,7 +14,6 @@
   function clearError() { errorBox.classList.add('hidden'); errorBox.textContent = ''; }
 
   function uuid() {
-    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
       var r = (Math.random() * 16) | 0;
       var v = c === 'x' ? r : (r & 0x3) | 0x8;
@@ -27,6 +26,7 @@
       productId: PRODUCT && PRODUCT.id,
       name: document.getElementById('ck-name').value.trim(),
       email: document.getElementById('ck-email').value.trim(),
+      cpf: document.getElementById('ck-cpf').value.trim(),
       idempotencyKey: uuid(),
     };
   }
@@ -34,6 +34,8 @@
   function validate(payload) {
     if (payload.name.length < 2) { showError('Informe seu nome.'); return false; }
     if (!payload.email || payload.email.indexOf('@') === -1) { showError('Informe um email valido.'); return false; }
+    var cpf = payload.cpf.replace(/\D/g, '');
+    if (cpf.length !== 11) { showError('Informe um CPF valido.'); return false; }
     clearError();
     return true;
   }
@@ -106,6 +108,32 @@
         }
       };
     }
+
+    // Polling: verifica status do pagamento a cada 5s
+    var orderId = data.orderId;
+    if (orderId) {
+      var attempts = 0;
+      var maxAttempts = 60; // 5 min
+      var timer = setInterval(function () {
+        attempts++;
+        fetch('/api/payment/' + orderId + '/status')
+          .then(function (r) { return r.json(); })
+          .then(function (st) {
+            if (st.status === 'approved') {
+              clearInterval(timer);
+              var cardSuccess = document.getElementById('card-success');
+              if (cardSuccess) {
+                pixResult.classList.add('hidden');
+                cardSuccess.classList.remove('hidden');
+                var link = document.getElementById('obrigado-link');
+                if (link) link.href = '/obrigado/' + orderId;
+              }
+            }
+            if (attempts >= maxAttempts) clearInterval(timer);
+          })
+          .catch(function () {});
+      }, 5000);
+    }
   }
 
   // ---- Fluxo 3: Cartao direto (producao) ----
@@ -126,6 +154,7 @@
     var cardholderName = document.getElementById('cardholderName').value;
     var securityCode = document.getElementById('securityCode').value;
 
+    var cpfClean = (payload.cpf || '').replace(/\D/g, '');
     mp.createCardToken({
       cardNumber: cardNumber,
       cardholderName: cardholderName,
@@ -133,7 +162,7 @@
       cardExpirationYear: '20' + (expDate[1] || ''),
       securityCode: securityCode,
       identificationType: 'CPF',
-      identificationNumber: '00000000000',
+      identificationNumber: cpfClean,
     })
       .then(function (tokenRes) {
         return fetch('/api/card', {
@@ -169,7 +198,7 @@
 
   function resetBtn() {
     submitBtn.disabled = false;
-    submitBtn.textContent = IS_SANDBOX ? 'Ir para pagamento (sandbox)' : 'Pagar R$ 29,90';
+    submitBtn.textContent = 'Pagar R$ 1,00';
   }
 
   // ---- Submit handler ----
@@ -177,12 +206,6 @@
     e.preventDefault();
     var payload = buildPayload();
     if (!validate(payload)) return;
-
-    if (IS_SANDBOX) {
-      payCheckoutPro(payload);
-      return;
-    }
-
     var method = window.__checkout && window.__checkout.getMethod ? window.__checkout.getMethod() : 'pix';
     if (method === 'card') {
       payCard(payload);
