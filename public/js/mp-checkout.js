@@ -3,6 +3,7 @@
   if (!form) return;
 
   var PRODUCT = window.PRODUCT || {};
+  var IS_SANDBOX = window.MP_SANDBOX === true;
   var submitBtn = document.getElementById('checkout-submit');
   var errorBox = document.getElementById('checkout-error');
 
@@ -21,32 +22,26 @@
     });
   }
 
-  /**
-   * Checkout Pro (redirect) — funciona em sandbox e producao.
-   * Em sandbox usa sandbox_init_point do Mercado Pago.
-   */
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var payload = {
+  function buildPayload() {
+    return {
       productId: PRODUCT && PRODUCT.id,
       name: document.getElementById('ck-name').value.trim(),
       email: document.getElementById('ck-email').value.trim(),
       idempotencyKey: uuid(),
     };
+  }
 
-    if (payload.name.length < 2) {
-      showError('Informe seu nome.');
-      return;
-    }
-    if (!payload.email || payload.email.indexOf('@') === -1) {
-      showError('Informe um email valido.');
-      return;
-    }
+  function validate(payload) {
+    if (payload.name.length < 2) { showError('Informe seu nome.'); return false; }
+    if (!payload.email || payload.email.indexOf('@') === -1) { showError('Informe um email valido.'); return false; }
+    clearError();
+    return true;
+  }
 
+  // ---- Fluxo 1: Checkout Pro (sandbox) ----
+  function payCheckoutPro(payload) {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Redirecionando...';
-    clearError();
-
     fetch('/api/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': payload.idempotencyKey },
@@ -56,17 +51,143 @@
       .then(function (res) {
         if (!res.ok) {
           showError(res.data.message || res.data.error || 'Erro ao criar checkout.');
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Ir para pagamento (sandbox)';
+          resetBtn();
           return;
         }
-        // Redireciona para o checkout do Mercado Pago (sandbox ou producao)
         window.location.href = res.data.checkoutUrl;
       })
-      .catch(function () {
-        showError('Falha de rede. Tente novamente.');
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Ir para pagamento (sandbox)';
+      .catch(function () { showError('Falha de rede.'); resetBtn(); });
+  }
+
+  // ---- Fluxo 2: Pix direto (producao) ----
+  function payPix(payload) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Gerando Pix...';
+    fetch('/api/pix', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': payload.idempotencyKey },
+      body: JSON.stringify(payload),
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          showError(res.data.message || res.data.error || 'Erro ao gerar Pix.');
+          resetBtn();
+          return;
+        }
+        showPixResult(res.data);
+      })
+      .catch(function () { showError('Falha de rede.'); resetBtn(); });
+  }
+
+  function showPixResult(data) {
+    var result = document.getElementById('checkout-result');
+    var pixResult = document.getElementById('pix-result');
+    result.classList.remove('hidden');
+    pixResult.classList.remove('hidden');
+    submitBtn.classList.add('hidden');
+
+    var img = document.getElementById('pix-qr');
+    if (data.qrCodeBase64) img.src = 'data:image/png;base64,' + data.qrCodeBase64;
+
+    var copyInput = document.getElementById('pix-copy');
+    if (copyInput) copyInput.value = data.copyPaste || '';
+
+    var expires = document.getElementById('pix-expires');
+    if (expires) expires.textContent = 'Expira em 30 minutos. O ebook chega por email apos o pagamento.';
+
+    var copyBtn = document.getElementById('pix-copy-btn');
+    if (copyBtn) {
+      copyBtn.onclick = function () {
+        if (copyInput) {
+          copyInput.select();
+          copyInput.setSelectionRange(0, 99999);
+          document.execCommand && document.execCommand('copy');
+        }
+      };
+    }
+  }
+
+  // ---- Fluxo 3: Cartao direto (producao) ----
+  function payCard(payload) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Processando...';
+
+    // Tokeniza cartao com SDK do MP
+    if (!window.MercadoPago) {
+      showError('SDK do Mercado Pago nao carregou. Recarregue a pagina.');
+      resetBtn();
+      return;
+    }
+
+    var mp = new MercadoPago(window.MP_PUBLIC_KEY, { locale: 'pt-BR' });
+    var cardNumber = document.getElementById('cardNumber').value.replace(/\s/g, '');
+    var expDate = document.getElementById('expirationDate').value.split('/');
+    var cardholderName = document.getElementById('cardholderName').value;
+    var securityCode = document.getElementById('securityCode').value;
+
+    mp.createCardToken({
+      cardNumber: cardNumber,
+      cardholderName: cardholderName,
+      cardExpirationMonth: expDate[0],
+      cardExpirationYear: '20' + (expDate[1] || ''),
+      securityCode: securityCode,
+      identificationType: 'CPF',
+      identificationNumber: '00000000000',
+    })
+      .then(function (tokenRes) {
+        return fetch('/api/card', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': payload.idempotencyKey },
+          body: JSON.stringify(Object.assign(payload, { cardToken: tokenRes.id, installments: 1 })),
+        });
+      })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok || (res.data.status && res.data.status !== 'approved')) {
+          showError(res.data.detail || res.data.message || res.data.error || 'Pagamento recusado.');
+          resetBtn();
+          return;
+        }
+        showCardSuccess(res.data.orderId);
+      })
+      .catch(function (e) {
+        showError('Erro: ' + (e.message || 'verifique os dados do cartao.'));
+        resetBtn();
       });
+  }
+
+  function showCardSuccess(orderId) {
+    var result = document.getElementById('checkout-result');
+    var cardSuccess = document.getElementById('card-success');
+    result.classList.remove('hidden');
+    cardSuccess.classList.remove('hidden');
+    submitBtn.classList.add('hidden');
+    var link = document.getElementById('obrigado-link');
+    if (link && orderId) link.href = '/obrigado/' + orderId;
+  }
+
+  function resetBtn() {
+    submitBtn.disabled = false;
+    submitBtn.textContent = IS_SANDBOX ? 'Ir para pagamento (sandbox)' : 'Pagar R$ 29,90';
+  }
+
+  // ---- Submit handler ----
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var payload = buildPayload();
+    if (!validate(payload)) return;
+
+    if (IS_SANDBOX) {
+      payCheckoutPro(payload);
+      return;
+    }
+
+    var method = window.__checkout && window.__checkout.getMethod ? window.__checkout.getMethod() : 'pix';
+    if (method === 'card') {
+      payCard(payload);
+    } else {
+      payPix(payload);
+    }
   });
 })();
