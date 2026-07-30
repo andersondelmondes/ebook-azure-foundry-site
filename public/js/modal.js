@@ -20,8 +20,8 @@
     var submit = document.getElementById('checkout-submit');
     if (submit) {
       submit.disabled = false;
-      var isSandbox = window.MP_PUBLIC_KEY && window.MP_PUBLIC_KEY.indexOf('APP_USR-') === 0;
-      submit.textContent = isSandbox ? 'Ir para pagamento (sandbox)' : 'Pagar R$ 29,90';
+      var sb = window.MP_SANDBOX === true;
+      submit.textContent = sb ? 'Ir para pagamento (sandbox)' : 'Pagar R$ 29,90';
     }
   }
 
@@ -30,8 +30,8 @@
   overlay && overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
-  // Em sandbox (APP_USR-): esconde escolha de metodo, mostra cartoes de teste
-  var isSandbox = window.MP_PUBLIC_KEY && window.MP_PUBLIC_KEY.indexOf('APP_USR-') === 0;
+  // Sandbox controlado pelo servidor (window.MP_SANDBOX)
+  var isSandbox = window.MP_SANDBOX === true;
   var payMethods = document.querySelector('#checkout-form .grid.grid-cols-2');
   var cardFields = document.getElementById('card-fields');
   var notice = document.getElementById('sandbox-notice');

@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const config = require('../src/config');
+const { IS_SANDBOX } = require('../src/services/payment');
 const db = require('../src/database');
 const { consumeDownloadToken, findProductFilePath } = require('../src/services/download');
 const { issueDownloadLinkIfNeeded } = require('./payment-helpers');
@@ -16,6 +17,7 @@ router.get('/', (req, res) => {
     title: 'Azure Foundry AI — Guia para Certificacao AI-901',
     product,
     publicKey: config.mp.publicKey,
+    isSandbox: IS_SANDBOX,
   });
 });
 

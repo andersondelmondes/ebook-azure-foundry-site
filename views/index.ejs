@@ -22,6 +22,7 @@
   <script src="/static/js/animations.js" defer></script>
   <script>
     window.MP_PUBLIC_KEY = '<%= publicKey || "" %>';
+    window.MP_SANDBOX = <%= typeof isSandbox !== 'undefined' && isSandbox ? 'true' : 'false' %>;
     window.PRODUCT = <%- JSON.stringify(product || null) %>;
   </script>
   <script src="/static/js/modal.js" defer></script>

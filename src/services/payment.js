@@ -12,8 +12,8 @@ const client = new MercadoPagoConfig({
 const paymentSDK = new Payment(client);
 const preferenceSDK = new Preference(client);
 
-// Sandbox: APP_USR- trata Checkout API como live, mas Preference API tem sandbox_init_point
-const IS_SANDBOX = config.mp.accessToken.startsWith('APP_USR-');
+// Sandbox controlado por env var MP_SANDBOX (default: false = producao)
+const IS_SANDBOX = config.mp.sandbox;
 
 function expiresIn30Min() {
   const d = new Date(Date.now() + 30 * 60 * 1000);

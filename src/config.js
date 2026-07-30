@@ -20,6 +20,7 @@ const config = {
     accessToken: process.env.MP_ACCESS_TOKEN || '',
     publicKey: process.env.MP_PUBLIC_KEY || '',
     webhookSecret: process.env.MP_WEBHOOK_SECRET || '',
+    sandbox: String(process.env.MP_SANDBOX || 'false').toLowerCase() === 'true',
   },
 
   email: {
